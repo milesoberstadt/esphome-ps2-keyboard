@@ -868,6 +868,21 @@ void PS2Keyboard::enter_bus_fault() {
   }
 }
 
+// Self-healing counterpart to enter_bus_fault(): once the bus is idle again
+// (and no host frame is pending), drop the latch and re-enable output. The
+// watchdog keeps reporting genuine wedges; it must not block output forever,
+// because a host that is already powered on never masters the bus on its own.
+void PS2Keyboard::recover_bus_fault_if_idle() {
+  if (!this->bus_faulted_.load())
+    return;
+  if (this->host_request_pending() || !this->bus_idle())
+    return;
+  this->bus_faulted_.store(false);
+  if (!this->reset_in_progress_.load())
+    this->reporting_enabled_.store(true);
+  ESP_LOGW(TAG, "PS/2 bus returned to idle; cleared bus fault and re-enabled output");
+}
+
 bool PS2Keyboard::write_byte(uint8_t data, bool *frame_started) {
   if (frame_started != nullptr)
     *frame_started = false;
@@ -1682,6 +1697,8 @@ void PS2Keyboard::run_task() {
     }
     bus_non_idle_since = 0;
 
+    this->recover_bus_fault_if_idle();
+
     void *raw_job = nullptr;
     if (xQueueReceive(this->job_queue_, &raw_job, rtos_delay_ticks(1)) == pdTRUE) {
       auto *job = static_cast<PS2Job *>(raw_job);
@@ -1736,6 +1753,8 @@ void PS2Keyboard::service_inline() {
   }
 
   bus_non_idle_since = 0;
+
+  this->recover_bus_fault_if_idle();
 
   void *raw_job = nullptr;
   // Strictly non-blocking: loop() re-invokes this method next iteration, so

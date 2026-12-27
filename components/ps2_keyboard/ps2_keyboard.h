@@ -140,6 +140,10 @@ class PS2Keyboard : public Component
   void release_output_memory(size_t reservation);
   bool enqueue_job(PS2Transaction &&transaction, size_t reservation);
   void enter_bus_fault();
+  // The watchdog latches output shut on a wedged bus; a clean idle bus must
+  // be able to clear that latch, or an already-powered host that never
+  // masters the bus keeps every action rejected until a replug.
+  void recover_bus_fault_if_idle();
   void drop_pending_jobs_locked();
   void cleanup_runtime_resources();
   void invalidate_output_jobs();

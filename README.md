@@ -140,6 +140,9 @@ ps2_keyboard:
   task_core: -1              # optional, default -1 (no affinity); set 0 or 1 on ESP32-S3 if measurement shows it helps
 ```
 
+The component watches the PS/2 bus for activity it did not cause. If the lines stay busy, or a host request is left pending, for 10 seconds it latches a bus fault and rejects output actions with `Output action rejected until the host recovers the PS/2 bus`. The latch now clears automatically once the bus is idle again, so a transient wedge no longer blocks output until a power cycle — but an actively stuck line still produces warnings in the log instead of silently failing.
+
+
 Two constraints are validated at compile time:
 
 - Every instance must have a distinct `service_prefix`.
