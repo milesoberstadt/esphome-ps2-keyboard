@@ -864,7 +864,7 @@ void PS2Keyboard::enter_bus_fault() {
   this->reporting_enabled_.store(false);
   this->invalidate_output_jobs();
   if (!already_faulted) {
-    ESP_LOGE(TAG, "PS/2 bus remained unavailable; output disabled until a host command recovers it");
+    ESP_LOGE(TAG, "PS/2 bus remained unavailable; output disabled until the fault clears (idle bus or a successful host command)");
   }
 }
 
