@@ -344,6 +344,8 @@ void PS2Keyboard::setup() {
   if (!this->bus_idle()) {
     ESP_LOGW(TAG, "PS/2 bus is not idle at setup (CLK=%s DATA=%s)", this->isr_clk_.digital_read() ? "HIGH" : "LOW",
              this->isr_data_.digital_read() ? "HIGH" : "LOW");
+  } else {
+    ESP_LOGD(TAG, "PS/2 bus idle at setup (CLK=HIGH DATA=HIGH)");
   }
   ESP_LOGI(TAG, "PS/2 Keyboard initialized");
 }
@@ -864,7 +866,26 @@ void PS2Keyboard::enter_bus_fault() {
   this->reporting_enabled_.store(false);
   this->invalidate_output_jobs();
   if (!already_faulted) {
-    ESP_LOGE(TAG, "PS/2 bus remained unavailable; output disabled until the fault clears (idle bus or a successful host command)");
+    // Capture the electrical state that latched the fault. These levels are
+    // read in the same task iteration that tripped the watchdog, so they
+    // classify what held the bus: a line clamped low (unpowered or shorted
+    // peer), an asserted request-to-send that never completes, or one line
+    // stuck low while the other reads high. "Idle" here would mean the bus
+    // released between the watchdog check and this log - not a wedge.
+    const bool clk_high = this->isr_clk_.digital_read();
+    const bool data_high = this->isr_data_.digital_read();
+    const char *condition;
+    if (clk_high && data_high) {
+      condition = "both lines idle at log time";
+    } else if (clk_high && !data_high) {
+      condition = "RTS pending: peer holds request-to-send and never completes it";
+    } else if (!clk_high && !data_high) {
+      condition = "both lines low: host clamp, shorted/wet connector, or unpowered peer";
+    } else {
+      condition = "CLK low while DATA high: line stuck low";
+    }
+    ESP_LOGE(TAG, "PS/2 bus remained unavailable; output disabled until the fault clears (idle bus or a successful host command); lines CLK=%s DATA=%s - %s",
+             clk_high ? "HIGH" : "LOW", data_high ? "HIGH" : "LOW", condition);
   }
 }
 
