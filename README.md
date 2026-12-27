@@ -2,7 +2,7 @@
 
 An external [ESPHome](https://esphome.io/) component that exposes an ESP32 GPIO pair as a PS/2 keyboard. Type text, send key strokes and combinations, and transmit arbitrary Scan Code Set 2 byte sequences to a host, BIOS, KVM, or vintage computer.
 
-Works on the ESP32-S3 with ESP-IDF or Arduino, and is build-tested with ESPHome 2026.9.0.
+Works on the ESP32-S3 with ESP-IDF or Arduino, and on ESP8266 boards (the PS/2 bus is polled there - no interrupts are attached). Build-tested with ESPHome 2026.9.0.
 
 Call it AI slop if you like, I just needed to emulate a PS/2 keyboard to turn on a computer that didn't support Wake On LAN.
 
@@ -52,6 +52,43 @@ button:
 Then trigger `ps2_keyboard.print` from Home Assistant, an automation, or the button above. A full working example with more buttons is in [`example.yaml`](example.yaml).
 
 > **What this is and is not.** This is a PS/2 keyboard *emulator*, not a USB keyboard. It cannot enumerate a USB host or replace its HID stack. Media, power, and extended keys are sent as Set 2 sequences, but whether they work depends on the receiving BIOS/OS/KVM. See [limitations](#limitations) at the end.
+
+## Updating from Home Assistant or the ESPHome dashboard
+
+This component is consumed through `external_components`, so keeping it current on the
+HA box is a two-minute job:
+
+**1. GitHub source (recommended).** Push to GitHub first, then point your device config
+at the repo with `refresh: always` so every compile picks up the newest code:
+
+```yaml
+external_components:
+  - source: github://milesoberstadt/esphome-ps2-keyboard
+    components: [ps2_keyboard]
+    refresh: always
+```
+
+Hit *Install* or *Compile & Upload* in the dashboard afterwards. If a build fails with a
+missing component, make sure `components: [ps2_keyboard]` matches your config and that
+your ESPHome is at least the version declared in `esphome.min_version` below.
+
+**2. Local files (no git round-trip).** Copy this repository - or just its
+`components/` directory - next to your ESPHome config, then:
+
+```yaml
+external_components:
+  - source:
+      type: local
+      path: components
+    components: [ps2_keyboard]
+```
+
+Repeat the copy whenever you change the component locally; `esphome clean <config>` is
+not needed since a changed file triggers a rebuild.
+
+Either way, flashing an already-deployed node needs OTA enabled (`ota:` with platform
+`esphome`) and API encryption off or the key in `secrets.yaml`. The minimum supported
+ESPHome version is declared by the device config itself (`min_version: 2026.9.0`).
 
 ## Hardware and wiring
 
