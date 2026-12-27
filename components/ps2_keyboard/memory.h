@@ -24,7 +24,8 @@ inline bool checked_multiply(size_t left, size_t right, size_t &result) {
 }
 
 // Reserve an amount without allowing the committed value to exceed limit.
-inline bool reserve(std::atomic<size_t> &committed, size_t limit, size_t amount) {
+template <class AtomicSizeT>
+inline bool reserve(AtomicSizeT &committed, size_t limit, size_t amount) {
   if (amount == 0 || amount > limit)
     return false;
 
@@ -40,7 +41,8 @@ inline bool reserve(std::atomic<size_t> &committed, size_t limit, size_t amount)
 // allocation. The old reservation is removed and the actual value is added in
 // one CAS, so concurrent producers cannot observe or modify an intermediate
 // accounting state.
-inline bool replace_reservation(std::atomic<size_t> &committed, size_t limit, size_t reserved, size_t actual) {
+template <class AtomicSizeT>
+inline bool replace_reservation(AtomicSizeT &committed, size_t limit, size_t reserved, size_t actual) {
   if (reserved == 0 || actual == 0 || reserved > limit)
     return false;
 
@@ -59,7 +61,8 @@ inline bool replace_reservation(std::atomic<size_t> &committed, size_t limit, si
   }
 }
 
-inline bool release(std::atomic<size_t> &committed, size_t amount) {
+template <class AtomicSizeT>
+inline bool release(AtomicSizeT &committed, size_t amount) {
   if (amount == 0)
     return true;
 

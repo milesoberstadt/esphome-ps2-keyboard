@@ -5,7 +5,9 @@
 #include <algorithm>
 #include <new>
 #include <utility>
+#ifdef USE_ESP32
 #include <soc/soc_caps.h>
+#endif
 #ifdef USE_ESP32
 #include <esp_heap_caps.h>
 #endif
@@ -44,7 +46,7 @@ static constexpr uint32_t TASK_STACK_BYTES = 8192;
 // use without bound.
 static constexpr size_t MAX_OUTSTANDING_JOB_BYTES = 64 * 1024;
 static constexpr size_t TRANSACTION_ALLOCATION_HEADROOM = 16 * 1024;
-static std::atomic<size_t> committed_output_bytes_{0};
+static PortAtomic<size_t> committed_output_bytes_{0};
 
 static constexpr uint8_t PS2_ACK = 0xFA;
 static constexpr uint8_t PS2_BAT_PASS = 0xAA;
@@ -213,11 +215,25 @@ void PS2Keyboard::setup() {
   // The PS/2 bus is open drain. Start with both lines released so reset and
   // boot-time pull states cannot accidentally hold a host keyboard line low.
   this->clk_pin_->setup();
+#ifdef USE_ESP32
   this->clk_pin_->pin_mode(gpio::FLAG_INPUT | gpio::FLAG_OUTPUT | gpio::FLAG_OPEN_DRAIN | gpio::FLAG_PULLUP);
+#else
+  // ESP8266's flags_to_mode() accepts only exact flag combinations and falls
+  // back to plain INPUT otherwise; OUTPUT|OPEN_DRAIN maps to the core's
+  // OUTPUT_OPEN_DRAIN: write 0 drives low, write 1 releases the bus, and pad
+  // reads work in any direction. There is no open-drain+pull-up combination
+  // here, and a PS/2 host supplies the bus pull-ups itself.
+  this->clk_pin_->pin_mode(gpio::FLAG_OUTPUT | gpio::FLAG_OPEN_DRAIN);
+#endif
   this->clk_pin_->digital_write(true);
 
   this->data_pin_->setup();
+#ifdef USE_ESP32
   this->data_pin_->pin_mode(gpio::FLAG_INPUT | gpio::FLAG_OUTPUT | gpio::FLAG_OPEN_DRAIN | gpio::FLAG_PULLUP);
+#else
+  // See the clock pin above for why ESP8266 drops INPUT/PULLUP here.
+  this->data_pin_->pin_mode(gpio::FLAG_OUTPUT | gpio::FLAG_OPEN_DRAIN);
+#endif
   this->data_pin_->digital_write(true);
 
   this->isr_clk_ = this->clk_pin_->to_isr();
@@ -238,9 +254,16 @@ void PS2Keyboard::setup() {
     this->mark_failed();
     return;
   }
-  if (static_cast<int>(this->task_core_) >= static_cast<int>(SOC_CPU_CORES_NUM)) {
-    ESP_LOGE(TAG, "task_core %d is invalid for this ESP32 variant (%d cores available)", static_cast<int>(this->task_core_),
-             SOC_CPU_CORES_NUM);
+#ifdef SOC_CPU_CORES_NUM
+    constexpr int kAvailableCores = static_cast<int>(SOC_CPU_CORES_NUM);
+#else
+    // Single-core ports (e.g. ESP8266) have no soc caps; treat as one core so
+    // only core 0 or tskNO_AFFINITY is accepted there.
+    constexpr int kAvailableCores = 1;
+#endif
+  if (static_cast<int>(this->task_core_) >= kAvailableCores) {
+    ESP_LOGE(TAG, "task_core %d is invalid for this chip (%d cores available)", static_cast<int>(this->task_core_),
+             kAvailableCores);
     this->cleanup_runtime_resources();
     this->mark_failed();
     return;
@@ -339,6 +362,10 @@ void PS2Keyboard::dump_config() {
 }
 
 void PS2Keyboard::loop() {
+#ifndef USE_ESP32
+  this->service_inline();
+#endif
+
   const bool initial_led_state = !this->led_state_initialized_;
   if (initial_led_state || this->led_state_changed_.exchange(false)) {
     const uint8_t state = this->led_state_.load();
@@ -1665,6 +1692,64 @@ void PS2Keyboard::run_task() {
     }
   }
 }
+
+#ifndef USE_ESP32
+void PS2Keyboard::service_inline() {
+  if (this->shutdown_requested_.load())
+    // No task exists to hand off the exit semaphore in cooperative mode, so
+    // teardown() cleans up immediately without waiting for anything.
+    return;
+
+  // One-shot initial BAT delay, mirroring the opening step of run_task().
+  // The function-local static is safe here: exactly one cooperative caller
+  // (loop()), single core, no interrupt-context users.
+  static bool initial_bat_pending = true;
+  if (initial_bat_pending) {
+    initial_bat_pending = false;
+    this->delay_ms_interruptible(this->initial_bat_delay_ms_);
+  }
+
+  // Bus-non-idle watchdog persisted across loop() iterations, so a stuck bus
+  // enters the fault state exactly like run_task()'s would.
+  static uint32_t bus_non_idle_since = 0;
+
+  if (this->host_request_pending()) {
+    const uint32_t now = millis();
+    if (bus_non_idle_since == 0)
+      bus_non_idle_since = now;
+    else if (!this->bus_faulted_.load() &&
+             static_cast<uint32_t>(now - bus_non_idle_since) >= PACKET_SEND_TIMEOUT_MS)
+      this->enter_bus_fault();
+    this->handle_host_request();
+    return;
+  }
+
+  if (!this->bus_idle()) {
+    const uint32_t now = millis();
+    if (bus_non_idle_since == 0)
+      bus_non_idle_since = now;
+    else if (!this->bus_faulted_.load() &&
+             static_cast<uint32_t>(now - bus_non_idle_since) >= PACKET_SEND_TIMEOUT_MS)
+      this->enter_bus_fault();
+    vTaskDelay(rtos_delay_ticks(1));
+    return;
+  }
+
+  bus_non_idle_since = 0;
+
+  void *raw_job = nullptr;
+  // Strictly non-blocking: loop() re-invokes this method next iteration, so
+  // queued jobs drain one at a time with full main-loop responsiveness
+  // between them.
+  if (xQueueReceive(this->job_queue_, &raw_job, 0) == pdTRUE) {
+    auto *job = static_cast<PS2Job *>(raw_job);
+    if (job != nullptr && job->generation == this->output_generation_.load()) {
+      this->process_job(job);
+    }
+    this->release_job_memory(job);
+  }
+}
+#endif
 
 }  // namespace ps2_keyboard
 }  // namespace esphome

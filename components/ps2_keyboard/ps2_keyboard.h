@@ -13,10 +13,23 @@
 #include "esphome/components/api/custom_api_device.h"
 #endif
 
+#if defined(USE_ESP32)
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#else
+// Single-core Arduino port (ESP8266): the platform ships no FreeRTOS headers.
+// freertos_compat.h maps this component's API surface onto cooperative
+// primitives so the same .cpp builds on both targets.
+#include "freertos_compat.h"
+#endif
+
+// ESP32 uses the real std::atomic; single-core ports get PortAtomic from
+// freertos_compat.h above (plain semantics are correct there, see that header).
+#ifdef USE_ESP32
+template <class T> using PortAtomic = std::atomic<T>;
+#endif
 
 #include <atomic>
 #include <functional>
@@ -100,6 +113,15 @@ class PS2Keyboard : public Component
   static void task_fn(void *arg);
   void run_task();
 
+#ifndef USE_ESP32
+  // ESP8266 only: xTaskCreatePinnedToCore() is a no-op shim there, so loop()
+  // calls this instead to pump the job queue and host-request handling that
+  // run_task() would own on ESP32. One non-blocking unit of work per call;
+  // bit-bang timing stays intact because process_job()/send_queued_byte()
+  // service host requests and yield by themselves.
+  void service_inline();
+#endif
+
   InternalGPIOPin *clk_pin_{nullptr};
   InternalGPIOPin *data_pin_{nullptr};
   ISRInternalGPIOPin isr_clk_{};
@@ -139,7 +161,7 @@ class PS2Keyboard : public Component
   SemaphoreHandle_t queue_mutex_{nullptr};
   SemaphoreHandle_t task_exit_semaphore_{nullptr};
   TaskHandle_t task_handle_{nullptr};
-  std::atomic<bool> shutdown_requested_{false};
+  PortAtomic<bool> shutdown_requested_{false};
   uint8_t task_priority_{10};
   int8_t task_core_{-1};
   uint32_t initial_bat_delay_ms_{0};
@@ -155,15 +177,15 @@ class PS2Keyboard : public Component
   CallbackManager<void()> host_reset_callback_{};
 
   bool led_state_initialized_{false};
-  std::atomic<uint8_t> led_state_{0};
-  std::atomic<bool> led_state_changed_{false};
-  std::atomic<bool> host_reset_detected_{false};
-  std::atomic<bool> reporting_enabled_{true};
-  std::atomic<bool> reset_in_progress_{false};
-  std::atomic<bool> host_command_in_progress_{false};
-  std::atomic<uint32_t> output_generation_{0};
-  std::atomic<bool> bus_faulted_{false};
-  std::atomic<uint8_t> last_data_byte_{0xAA};
+  PortAtomic<uint8_t> led_state_{0};
+  PortAtomic<bool> led_state_changed_{false};
+  PortAtomic<bool> host_reset_detected_{false};
+  PortAtomic<bool> reporting_enabled_{true};
+  PortAtomic<bool> reset_in_progress_{false};
+  PortAtomic<bool> host_command_in_progress_{false};
+  PortAtomic<uint32_t> output_generation_{0};
+  PortAtomic<bool> bus_faulted_{false};
+  PortAtomic<uint8_t> last_data_byte_{0xAA};
 };
 
 }  // namespace ps2_keyboard

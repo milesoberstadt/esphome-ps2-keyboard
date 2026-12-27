@@ -191,7 +191,7 @@ CONFIG_SCHEMA = cv.All(
         }
     ).extend(cv.COMPONENT_SCHEMA),
     validate_ps2_pin_pair,
-    cv.only_on_esp32,
+    cv.only_on(["esp32", "esp8266"]),
 )
 
 
