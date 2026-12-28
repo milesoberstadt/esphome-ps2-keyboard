@@ -6,6 +6,9 @@ Works on the ESP32-S3 with ESP-IDF or Arduino, and on ESP8266 boards (the PS/2 b
 
 Call it AI slop if you like, I just needed to emulate a PS/2 keyboard to turn on a computer that didn't support Wake On LAN.
 
+> **Note: an active PC drives the bus.** A powered-on host actively pulls one or both PS/2 lines low (its controller masters the clock/data), and this simple emulator has no arbitration to win. Connected to a machine that's on, expect the component to detect a non-idle bus at boot and log `PS/2 bus remained unavailable ... - line stuck low`, then answer strokes with `Output action rejected until the host recovers the PS/2 bus` until the host releases the lines. That's working as designed, not a defect: this component wants an idle or powered-off port — type into a machine while it's being started up (the original Wake-On-LAN workaround), or arrange for the host drive to stay away from your wiring. It self-heals the moment the bus goes idle (`PS/2 bus returned to idle; cleared bus fault`).
+
+
 ## Quick start
 
 1. **Wire an ESP32-S3 to a PS/2 port** through a bidirectional level shifter — [see wiring below](#hardware-and-wiring).
