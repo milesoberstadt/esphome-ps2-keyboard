@@ -205,6 +205,10 @@ Supports printable US-ASCII plus tab, newline, carriage return, and backspace. U
 
 Use `stroke` for an atomic make/hold/break. `press` and `release` are separate manual transactions, so another action can be queued between them.
 
+Every user-initiated action also logs the live bus pin levels at INFO level — for example
+`stroke requested; bus CLK=HIGH DATA=HIGH faulted=0` — so bus state can be read from any
+log sink, including the web dashboard when no serial console is available.
+
 ### Combinations
 
 ```yaml

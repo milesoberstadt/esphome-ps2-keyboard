@@ -132,6 +132,9 @@ class PS2Keyboard : public Component
 
   bool bus_idle();
   bool host_request_pending();
+  // Logs live CLK/DATA levels plus fault state; called from every user
+  // action entry point so pin state is readable over any log sink (OTA included).
+  void log_bus_state(const char *action) const;
   void press_key_with_shift(Key key, bool shift);
   void release_key_with_shift(Key key, bool shift);
   void stroke_key_with_shift(Key key, bool shift, uint32_t delay_ms);

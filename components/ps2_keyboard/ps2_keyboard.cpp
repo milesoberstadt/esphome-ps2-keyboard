@@ -402,6 +402,7 @@ void PS2Keyboard::press_key(Key key) {
 }
 
 void PS2Keyboard::press_key(const std::string &key_name) {
+  this->log_bus_state("press");
   Key key = Key::KEY_NONE;
   bool shift = false;
   if (!key_from_string_with_shift(key_name, key, shift)) {
@@ -444,6 +445,7 @@ void PS2Keyboard::release_key(Key key) {
 }
 
 void PS2Keyboard::release_key(const std::string &key_name) {
+  this->log_bus_state("release");
   Key key = Key::KEY_NONE;
   bool shift = false;
   if (!key_from_string_with_shift(key_name, key, shift)) {
@@ -483,7 +485,14 @@ void PS2Keyboard::stroke_key(Key key, uint32_t delay_ms) {
   this->stroke_key_with_shift(key, false, delay_ms);
 }
 
+void PS2Keyboard::log_bus_state(const char *action) const {
+  ESP_LOGI(TAG, "%s requested; bus CLK=%s DATA=%s faulted=%d", action,
+           this->isr_clk_.digital_read() ? "HIGH" : "LOW", this->isr_data_.digital_read() ? "HIGH" : "LOW",
+           static_cast<int>(this->bus_faulted_.load()));
+}
+
 void PS2Keyboard::stroke_key(const std::string &key_name, uint32_t delay_ms) {
+  this->log_bus_state("stroke");
   Key key = Key::KEY_NONE;
   bool shift = false;
   if (!key_from_string_with_shift(key_name, key, shift)) {
