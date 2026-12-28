@@ -485,7 +485,7 @@ void PS2Keyboard::stroke_key(Key key, uint32_t delay_ms) {
   this->stroke_key_with_shift(key, false, delay_ms);
 }
 
-void PS2Keyboard::log_bus_state(const char *action) const {
+void PS2Keyboard::log_bus_state(const char *action) {
   ESP_LOGI(TAG, "%s requested; bus CLK=%s DATA=%s faulted=%d", action,
            this->isr_clk_.digital_read() ? "HIGH" : "LOW", this->isr_data_.digital_read() ? "HIGH" : "LOW",
            static_cast<int>(this->bus_faulted_.load()));
