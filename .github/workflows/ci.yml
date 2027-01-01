@@ -20,3 +20,5 @@ jobs:
         run: esphome compile example.yaml
       - name: Compile Arduino fixture
         run: esphome compile tests/arduino.yaml
+      - name: Compile ESP8266 fixture
+        run: esphome compile tests/esp8266.yaml

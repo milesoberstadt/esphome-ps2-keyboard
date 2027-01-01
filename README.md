@@ -97,7 +97,7 @@ ESPHome version is declared by the device config itself (`min_version: 2026.9.0`
 
 ### What you need
 
-- An ESP32-S3 (other ESP32 variants compile, but verify pin/core support for your board)
+- An ESP32-S3 or ESP8266 (other ESP32 variants compile, but verify pin/core support for your board; on ESP8266 the bus is polled, so keep interrupt-sensitive hosts in mind)
 - A two-channel **bidirectional** logic-level shifter (e.g., a BSS138 module wired correctly), one channel per line: CLK and DATA
 - A PS/2 Mini-DIN connector on the host side
 
@@ -122,6 +122,8 @@ ESPHome version is declared by the device config itself (`min_version: 2026.9.0`
 | 4 | +5 V | Host supply, if used by the level shifter |
 | 5 | CLK | Low-voltage side of a bidirectional level shifter |
 | 6 | NC | Do not connect |
+
+On ESP8266, wire the same way and pick free GPIOs that cannot clash with the SPI flash or boot strapping pins (`GPIO0`, `GPIO2`, `GPIO15`) — e.g. NodeMCU `D6`/`D7`. The host-side 5 V pull-ups remain required.
 
 ### ⚠️ Do not connect 5 V PS/2 signals directly to an ESP32 GPIO
 
@@ -286,6 +288,7 @@ Names are case-insensitive, and common aliases are accepted (`CTRL`/`LCTRL`, `SH
 | --- | --- |
 | ESP32-S3 | Supported target |
 | Other ESP32 variants | Compile-time compatible; verify pin and core support for the board |
+| ESP8266 | Supported with polling (no interrupts); Arduino framework, single-core so `task_core: 0` |
 | Frameworks | ESP-IDF and Arduino, build-tested with ESPHome 2026.9.0 |
 | Scan code set | Set 2 |
 | Keyboard layout | US ASCII |
