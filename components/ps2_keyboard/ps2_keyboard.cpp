@@ -810,6 +810,9 @@ bool PS2Keyboard::enqueue_job(PS2Transaction &&transaction, size_t reservation) 
         ESP_LOGW(TAG, "PS/2 output queue is full; action rejected");
       } else {
         accepted = true;
+        ESP_LOGD(TAG, "Queued PS/2 output job (%u packet(s), %u byte(s))",
+                 static_cast<unsigned>(job->transaction.packets.size()),
+                 static_cast<unsigned>(job->transaction.data.size()));
       }
     }
   }
@@ -1251,6 +1254,10 @@ bool PS2Keyboard::handle_host_request() {
       this->enter_bus_fault();
     return false;
   }
+  // The host is the only other master on this bus; log every byte it sends so
+  // a silent host (wrong pins, unpowered port) is distinguishable from one
+  // that talks and simply ignores our frames.
+  ESP_LOGD(TAG, "Host command 0x%02X received", command);
   return this->handle_host_command(command);
 }
 
@@ -1679,6 +1686,8 @@ void PS2Keyboard::process_job(PS2Job *job) {
         vTaskDelay(rtos_delay_ticks(1));
         continue;
       }
+      ESP_LOGD(TAG, "Sent byte 0x%02X (%u of %u in packet)", job->transaction.data[data_offset + i],
+               static_cast<unsigned>(i + 1), static_cast<unsigned>(packet.len));
       delayMicroseconds(BYTE_INTERVAL_US);
       i++;
     }
