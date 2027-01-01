@@ -82,6 +82,7 @@ inline BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore) {
 #define PS2_COMPAT_QUEUE_CAPACITY ((uint32_t)16)
 struct PS2CompatQueue {
   void *items[PS2_COMPAT_QUEUE_CAPACITY];
+  uint32_t length;  // Requested capacity, honoured like the real xQueueCreate.
   uint32_t head;
   uint32_t tail;
   uint32_t count;
@@ -92,14 +93,21 @@ inline QueueHandle_t xQueueCreate(uint32_t length, uint32_t item_size) {
   (void)item_size;  // The component only ever queues sizeof(PS2Job *) items.
   if (length > PS2_COMPAT_QUEUE_CAPACITY)
     return nullptr;
-  return (PS2CompatQueue *)calloc(1, sizeof(PS2CompatQueue));
+  PS2CompatQueue *queue = (PS2CompatQueue *)calloc(1, sizeof(PS2CompatQueue));
+  if (queue != nullptr)
+    queue->length = length == 0 ? 0 : length;
+  return queue;
 }
 
+// As in real FreeRTOS, `item` points at the value to queue - callers pass
+// `&job`. The item is a pointer, so the value is read out of that slot: storing
+// `item` itself would queue the producer's stack address and xQueueReceive()
+// would later hand back a dangling pointer into a reused frame.
 inline BaseType_t xQueueSend(QueueHandle_t queue, const void *item, TickType_t ticks_to_wait) {
   (void)ticks_to_wait;
-  if (queue == nullptr || queue->count >= PS2_COMPAT_QUEUE_CAPACITY)
+  if (queue == nullptr || item == nullptr || queue->count >= queue->length)
     return pdFALSE;
-  queue->items[queue->head] = (void *)item;
+  queue->items[queue->head] = *static_cast<void *const *>(item);
   queue->head = (queue->head + 1) % PS2_COMPAT_QUEUE_CAPACITY;
   queue->count++;
   return pdTRUE;
@@ -109,7 +117,7 @@ inline BaseType_t xQueueSend(QueueHandle_t queue, const void *item, TickType_t t
 // compiled on this target, and every receive site passes a zero timeout.
 inline BaseType_t xQueueReceive(QueueHandle_t queue, void *out_item, TickType_t ticks_to_wait) {
   (void)ticks_to_wait;
-  if (queue == nullptr || queue->count == 0)
+  if (queue == nullptr || out_item == nullptr || queue->count == 0)
     return pdFALSE;
   // out_item is a void* pointing at the caller's pointer variable.
   *(void **)out_item = queue->items[queue->tail];

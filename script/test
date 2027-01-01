@@ -7,7 +7,8 @@ TMP_ROOT="${TMPDIR:-/tmp/opencode}"
 mkdir -p "$TMP_ROOT"
 TEST_BIN="$(mktemp "$TMP_ROOT/ps2-scancodes.XXXXXX")"
 TRANSACTION_TEST_BIN="$(mktemp "$TMP_ROOT/ps2-transactions.XXXXXX")"
-trap 'rm -f "$TEST_BIN" "$TRANSACTION_TEST_BIN"' EXIT
+QUEUE_TEST_BIN="$(mktemp "$TMP_ROOT/ps2-queue.XXXXXX")"
+trap 'rm -f "$TEST_BIN" "$TRANSACTION_TEST_BIN" "$QUEUE_TEST_BIN"' EXIT
 
 "$CXX_BIN" \
   -std=c++17 \
@@ -28,6 +29,17 @@ trap 'rm -f "$TEST_BIN" "$TRANSACTION_TEST_BIN"' EXIT
   "$ROOT_DIR/tests/transaction_test.cpp" \
   -o "$TRANSACTION_TEST_BIN"
 "$TRANSACTION_TEST_BIN"
+
+# Exercises the ESP8266 cooperative FreeRTOS shim compiled for the host.
+"$CXX_BIN" \
+  -std=c++17 \
+  -Wall \
+  -Wextra \
+  -Werror \
+  -I"$ROOT_DIR/components" \
+  "$ROOT_DIR/tests/queue_test.cpp" \
+  -o "$QUEUE_TEST_BIN"
+"$QUEUE_TEST_BIN"
 
 python3 -m compileall -q "$ROOT_DIR/components/ps2_keyboard" "$ROOT_DIR/tests/schema_test.py"
 python3 "$ROOT_DIR/tests/schema_test.py"
